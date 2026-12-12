@@ -1,9 +1,98 @@
 .threeOclock {
+  position: relative;
   width: 100%;
   height: 100%;
   display: flex;
   flex-direction: column;
-  padding: 8px;
+  padding: 0;
+  overflow: hidden;
+  background: #ffffff;
+}
+
+.settingsBody {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px 18px 20px;
+  box-sizing: border-box;
+}
+
+/* 微信式：在抽屉内整层覆盖原设置页，不另开弹窗 */
+.addPanel {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+  animation: addPanelIn 180ms ease-out;
+}
+
+@keyframes addPanelIn {
+  from {
+    transform: translateX(12px);
+    opacity: 0.6;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+.addPanelHeader {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  height: 48px;
+  padding: 0 12px 0 10px;
+  background: #ffffff;
+  border-bottom: 1px solid #eef0f3;
+}
+
+.addPanelBack {
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  font-size: 22px;
+  line-height: 1;
+  color: #3f3f46;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 0 2px;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.addPanelBack:hover {
+  background: #f3f4f6;
+  color: #18181b;
+}
+
+.addPanelTitle {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: #18181b;
+  text-align: center;
+}
+
+.addPanelConfirm {
+  flex-shrink: 0;
+  padding-inline: 4px !important;
+  font-size: 14px;
+}
+
+.addPanelBody {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px 18px 20px;
+  box-sizing: border-box;
 }
 
 .threeOclockDiv0 {
@@ -37,23 +126,10 @@
 }
 
 .memberSectionTitle {
+  /* 与群文件 / 数据 Schema 分区标题统一 */
   font-size: 13px;
-  font-weight: 600;
-  color: #333;
-}
-
-.serverSnapshot {
-  max-height: 160px;
-  overflow: auto;
-  margin: 0 0 10px;
-  padding: 8px;
-  font-size: 11px;
-  line-height: 1.4;
-  background: #f7f7f7;
-  border-radius: 6px;
-  border: 1px solid #eee;
-  white-space: pre-wrap;
-  word-break: break-all;
+  font-weight: 500;
+  color: #171717;
 }
 
 .threeOclockDiv1Div0 {
@@ -66,64 +142,211 @@
   padding-bottom: 4px;
 }
 
-.roleEditor {
-  margin: 0 0 12px;
-  padding: 10px;
-  background: #fafafa;
-  border: 1px solid #eee;
-  border-radius: 8px;
-}
-
-.roleEditorHint {
-  margin: 0 0 8px;
-  font-size: 12px;
-  color: #666;
-}
-
-.roleEditorRow {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
 .roleSelect {
   flex: 1;
   min-width: 0;
 }
 
+.addPanelHeaderSpacer {
+  width: 32px;
+  flex-shrink: 0;
+}
+
+.memberDetailPanel {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  background: #f7f8fa;
+  animation: addPanelIn 180ms ease-out;
+}
+
+.memberDetailBody {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px 16px 24px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.memberDetailHero {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  margin: 0;
+  padding: 16px;
+  background: #ffffff;
+  border: 1px solid #e6e8ec;
+  border-radius: 12px;
+}
+
+.memberDetailAvatar {
+  width: 52px;
+  height: 52px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 22px;
+  font-weight: 600;
+  flex-shrink: 0;
+  user-select: none;
+}
+
+.memberDetailMeta {
+  min-width: 0;
+  flex: 1;
+}
+
+.memberDetailName {
+  margin: 0 0 6px;
+  font-size: 16px;
+  font-weight: 600;
+  color: #18181b;
+  word-break: break-all;
+}
+
+.memberDetailLine {
+  margin: 0 0 4px;
+  font-size: 13px;
+  color: #71717a;
+  word-break: break-all;
+}
+
+.memberDetailInUse {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: #fa8c16;
+}
+
+.memberDetailAction {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  margin: 0;
+  padding: 13px 16px;
+  border: 1px solid #e6e8ec;
+  border-radius: 12px;
+  background: #ffffff;
+  font-size: 14px;
+  font-weight: 500;
+  color: #18181b;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.memberDetailAction:hover {
+  background: #fafafa;
+  border-color: #d4d8e0;
+}
+
+.memberDetailActionArrow {
+  color: #a1a1aa;
+  font-size: 18px;
+  line-height: 1;
+}
+
+.memberDetailDangerAction {
+  margin-top: 0;
+  color: #ef4444;
+}
+
+.memberDetailDangerAction:hover {
+  background: #fef2f2;
+  border-color: #fecaca;
+}
+
+.memberDetailRemoveConfirm {
+  margin: 0;
+  padding: 14px 16px;
+  background: #ffffff;
+  border: 1px solid #e6e8ec;
+  border-radius: 12px;
+}
+
+.memberDetailRemoveTitle {
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #18181b;
+}
+
+.memberDetailRemoveHint {
+  margin: 0 0 12px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #71717a;
+  word-break: break-all;
+}
+
+.memberDetailRemoveActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.memberDetailRoleEditor {
+  margin: 0;
+  padding: 14px 16px;
+  background: #ffffff;
+  border: 1px solid #e6e8ec;
+  border-radius: 12px;
+}
+
+.memberDetailRoleHint {
+  margin: 0 0 10px;
+  font-size: 12px;
+  color: #888;
+}
+
+.memberDetailRoleRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .candidateSearch {
-  margin-bottom: 12px;
+  margin-bottom: 8px;
 }
 
 .candidateList {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  max-height: 360px;
-  overflow-y: auto;
 }
 
 .candidateItem {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 10px;
   cursor: pointer;
 }
 
-.candidateMeta {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+.candidateAvatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1;
+  flex-shrink: 0;
+  user-select: none;
 }
 
 .candidateName {
   font-size: 14px;
   color: #222;
-}
-
-.candidateSub {
-  font-size: 12px;
-  color: #888;
 }
 
 .threeOclockDiv1Div0Div1 {
@@ -215,5 +438,184 @@
 }
 
 .threeOclockDiv1Div2Div0 {
+}
+
+.publishSection {
+  margin-bottom: 10px;
+}
+
+.publishSection .memberSectionTitle {
+  display: block;
+  margin: 0 0 8px;
+  line-height: 1.4;
+}
+
+.publishActionBar {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 6px 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: #1677ff;
+  text-align: center;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.publishActionBar + .publishActionBar {
+  margin-top: 2px;
+}
+
+a.publishActionBar {
+  box-sizing: border-box;
+}
+
+.publishActionBar:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.publishActionBar:not(:disabled):hover {
+  color: #4096ff;
+}
+
+.publishHint {
+  margin: 0 0 8px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #888;
+}
+
+.publishStatusMuted {
+  margin: 0;
+  font-size: 12px;
+  color: #999;
+}
+
+.publishSuccessBox {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.publishSuccessTitle {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: #111;
+}
+
+.publishShareUrl {
+  margin: 0 0 8px;
+  padding: 8px 10px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #1677ff;
+  background: #f5f8ff;
+  border-radius: 6px;
+  word-break: break-all;
+}
+
+.publishBlock {
+  margin-bottom: 16px;
+}
+
+.publishBlockTitle {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #333;
+}
+
+.publishBlockSubtitle {
+  margin: 10px 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #666;
+}
+
+.publishPreviewList {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+  color: #222;
+  line-height: 1.6;
+}
+
+.publishPreviewMeta {
+  color: #888;
+  font-size: 12px;
+}
+
+.publishField {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 10px;
+  font-size: 12px;
+  color: #666;
+}
+
+.publishChannelList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.publishChannelItem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: #222;
+  cursor: pointer;
+}
+
+.publishedVersionList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.publishedVersionItem {
+  padding: 12px;
+  background: #fafafa;
+  border: 1px solid #f0f0f0;
+  border-radius: 10px;
+}
+
+.publishedVersionHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.publishedVersionTag {
+  font-size: 14px;
+  font-weight: 600;
+  color: #111;
+}
+
+.publishedVersionTime {
+  font-size: 11px;
+  color: #999;
+  flex-shrink: 0;
+}
+
+.publishedVersionChangelog {
+  margin: 0 0 6px;
+  font-size: 12px;
+  color: #666;
 }
 

@@ -1,6 +1,6 @@
 'use client';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { message, Modal } from 'antd';
+import { message } from 'antd';
 import type { ThreePointComponentWrapperProps } from './types';
 import { eventsDataSchemaList } from './actions';
 import ThreePointComponentComponent from './index';
@@ -15,13 +15,36 @@ import {
   type GroupMember,
   type GroupMemberCandidate,
 } from '@/mocks/groupMembers';
+import {
+  buildSharePreview,
+  type ShareArtifact,
+  type ShareMessage,
+} from '@/mocks/conversationShare';
+import {
+  buildMarketplacePath,
+  listMarketplaceAssets,
+  publishSessionAssets,
+  resolveSchemaCandidates,
+  type AssetVisibility,
+  type MarketplaceAsset,
+  type SchemaCandidate,
+} from '@/mocks/assetMarketplace';
+import { listLiveSchemaCandidates } from '@/components/SchemaCanvas/schemaPublishBridge';
+import type { DialogueFile } from '@/types/com.horsecoder.platform.mall.dialogue/sys/DialogueFile';
 
 /**
  * 组件逻辑: 三点组件 — Agent 成员（双通道搜索计数 / 冲突 / 回读）
  */
 const ThreePointComponentWrapper: React.FC<ThreePointComponentWrapperProps> = (props) => {
   const dispatch = useDispatch();
-  const { loggedinUser, conversationId, dialogueFileList, dialogueDataSchemaList, previewUrlOfSelectedSchema } = props;
+  const {
+    loggedinUser,
+    conversationId,
+    dialogueFileList,
+    messageList,
+    dialogueDataSchemaList,
+    previewUrlOfSelectedSchema,
+  } = props;
 
   /** 本会话全量（快照 / 选中 / 改角色 / 移出） */
   const [members, setMembers] = useState<GroupMember[]>([]);
@@ -30,21 +53,37 @@ const ThreePointComponentWrapper: React.FC<ThreePointComponentWrapperProps> = (p
   const [memberFilterQuery, setMemberFilterQuery] = useState('');
   const [memberMatched, setMemberMatched] = useState(0);
   const [memberTotal, setMemberTotal] = useState(0);
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
-  const [addModalOpen, setAddModalOpen] = useState(false);
+  const [addPanelOpen, setAddPanelOpen] = useState(false);
   const [candidates, setCandidates] = useState<GroupMemberCandidate[]>([]);
   const [candidateQuery, setCandidateQuery] = useState('');
   const [candidateSelectedIds, setCandidateSelectedIds] = useState<string[]>([]);
   const [candidateMatched, setCandidateMatched] = useState(0);
   const [candidateTotal, setCandidateTotal] = useState(0);
   const [candidatePoolExhausted, setCandidatePoolExhausted] = useState(false);
-  const [serverSnapshotVisible, setServerSnapshotVisible] = useState(false);
+  const [memberDetailId, setMemberDetailId] = useState<string | undefined>(undefined);
+  const [roleEditing, setRoleEditing] = useState(false);
   const [roleDraft, setRoleDraft] = useState('');
+  const [removeConfirming, setRemoveConfirming] = useState(false);
+  const [sharePanelOpen, setSharePanelOpen] = useState(false);
+  const [shareHistoryOpen, setShareHistoryOpen] = useState(false);
+  const [shareTitle, setShareTitle] = useState('');
+  const [shareVisibility, setShareVisibility] = useState<AssetVisibility>('org');
+  const [shareCandidateMessages, setShareCandidateMessages] = useState<ShareMessage[]>([]);
+  const [shareCandidateArtifacts, setShareCandidateArtifacts] = useState<ShareArtifact[]>([]);
+  const [shareCandidateSchemas, setShareCandidateSchemas] = useState<SchemaCandidate[]>([]);
+  const [shareSelectedMessageIds, setShareSelectedMessageIds] = useState<string[]>([]);
+  const [shareSelectedArtifactIds, setShareSelectedArtifactIds] = useState<string[]>([]);
+  const [shareSelectedSchemaIds, setShareSelectedSchemaIds] = useState<string[]>([]);
+  const [publishSuccessAssets, setPublishSuccessAssets] = useState<MarketplaceAsset[]>([]);
+  const [publishSuccessPath, setPublishSuccessPath] = useState<string | undefined>(undefined);
+  const [publishedAssets, setPublishedAssets] = useState<MarketplaceAsset[]>([]);
   const memberSearchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const candidateSearchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const memberFilterQueryRef = useRef(memberFilterQuery);
-  memberFilterQueryRef.current = memberFilterQuery;
+  useEffect(() => {
+    memberFilterQueryRef.current = memberFilterQuery;
+  }, [memberFilterQuery]);
 
   const actions = {
     eventsDataSchemaList: useMemo(() => eventsDataSchemaList(dispatch), [dispatch]),
@@ -55,26 +94,34 @@ const ThreePointComponentWrapper: React.FC<ThreePointComponentWrapperProps> = (p
     [],
   );
 
-  const singleSelectedMember = useMemo(() => {
-    if (selectedIds.length !== 1) {
-      return undefined;
-    }
-    return members.find((m) => m.id === selectedIds[0]);
-  }, [members, selectedIds]);
+  const memberDetail = useMemo(
+    () => (memberDetailId ? members.find((m) => m.id === memberDetailId) : undefined),
+    [memberDetailId, members],
+  );
 
   useEffect(() => {
-    if (singleSelectedMember) {
-      setRoleDraft(singleSelectedMember.projectRole);
-    } else {
-      setRoleDraft('');
+    if (!memberDetailId) {
+      return;
     }
-  }, [singleSelectedMember]);
+    if (!members.some((m) => m.id === memberDetailId)) {
+      let cancelled = false;
+      queueMicrotask(() => {
+        if (cancelled) return;
+        setMemberDetailId(undefined);
+        setRoleEditing(false);
+        setRoleDraft('');
+        setRemoveConfirming(false);
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
+  }, [memberDetailId, members]);
 
   const applyMemberListResult = useCallback(
     (items: GroupMember[], total: number, matched: number, asFullList: boolean) => {
       if (asFullList) {
         setMembers(items);
-        setSelectedIds((prev) => prev.filter((id) => items.some((m) => m.id === id)));
       }
       setDisplayedMembers(items);
       setMemberTotal(total);
@@ -93,7 +140,6 @@ const ThreePointComponentWrapper: React.FC<ThreePointComponentWrapperProps> = (p
       }
       setMembers(full.data.items);
       setMemberTotal(full.data.total);
-      setSelectedIds((prev) => prev.filter((id) => full.data.items.some((m) => m.id === id)));
 
       const q = memberFilterQueryRef.current;
       if (q.trim()) {
@@ -116,7 +162,15 @@ const ThreePointComponentWrapper: React.FC<ThreePointComponentWrapperProps> = (p
   }, [applyMemberListResult, conversationId]);
 
   useEffect(() => {
-    void reloadMembers();
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) {
+        void reloadMembers();
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [reloadMembers]);
 
   useEffect(() => {
@@ -162,11 +216,32 @@ const ThreePointComponentWrapper: React.FC<ThreePointComponentWrapperProps> = (p
     [runMemberSearch],
   );
 
-  const onToggleMemberSelect = useCallback((memberId: string) => {
-    setSelectedIds((prev) =>
-      prev.includes(memberId) ? prev.filter((id) => id !== memberId) : [...prev, memberId],
-    );
+  const onOpenMemberDetail = useCallback((memberId: string) => {
+    const target = members.find((m) => m.id === memberId);
+    setAddPanelOpen(false);
+    setSharePanelOpen(false);
+    setShareHistoryOpen(false);
+    setMemberDetailId(memberId);
+    setRoleEditing(false);
+    setRoleDraft(target?.projectRole ?? '');
+    setRemoveConfirming(false);
+  }, [members]);
+
+  const onCloseMemberDetail = useCallback(() => {
+    setMemberDetailId(undefined);
+    setRoleEditing(false);
+    setRoleDraft('');
+    setRemoveConfirming(false);
   }, []);
+
+  const onStartEditRole = useCallback(() => {
+    if (!memberDetail) {
+      return;
+    }
+    setRemoveConfirming(false);
+    setRoleDraft(memberDetail.projectRole);
+    setRoleEditing(true);
+  }, [memberDetail]);
 
   const runCandidateSearch = useCallback(
     async (query: string) => {
@@ -190,15 +265,20 @@ const ThreePointComponentWrapper: React.FC<ThreePointComponentWrapperProps> = (p
     [conversationId],
   );
 
-  const onOpenAddModal = useCallback(async () => {
-    setAddModalOpen(true);
+  const onOpenAddPanel = useCallback(async () => {
+    setMemberDetailId(undefined);
+    setRoleEditing(false);
+    setRemoveConfirming(false);
+    setSharePanelOpen(false);
+    setShareHistoryOpen(false);
+    setAddPanelOpen(true);
     setCandidateSelectedIds([]);
     setCandidateQuery('');
     await runCandidateSearch('');
   }, [runCandidateSearch]);
 
-  const onCloseAddModal = useCallback(() => {
-    setAddModalOpen(false);
+  const onCloseAddPanel = useCallback(() => {
+    setAddPanelOpen(false);
     setCandidateSelectedIds([]);
     setCandidateQuery('');
     if (candidateSearchTimerRef.current) {
@@ -232,7 +312,6 @@ const ThreePointComponentWrapper: React.FC<ThreePointComponentWrapperProps> = (p
       const reload = await listMembers(conversationId, '');
       if (reload.ok) {
         setMembers(reload.data.items);
-        setSelectedIds((prev) => prev.filter((id) => reload.data.items.some((m) => m.id === id)));
         const q = memberFilterQueryRef.current;
         if (q.trim()) {
           const filtered = await listMembers(conversationId, q);
@@ -282,7 +361,7 @@ const ThreePointComponentWrapper: React.FC<ThreePointComponentWrapperProps> = (p
 
       await reloadMembers();
       message.success(`已添加 ${toAdd.length} 个 Agent`);
-      setAddModalOpen(false);
+      setAddPanelOpen(false);
       setCandidateSelectedIds([]);
       setCandidateQuery('');
     } catch (e) {
@@ -293,23 +372,24 @@ const ThreePointComponentWrapper: React.FC<ThreePointComponentWrapperProps> = (p
     }
   }, [candidateSelectedIds, candidates, conversationId, members, reloadMembers, syncFromServerOrRollback]);
 
-  const executeRemove = useCallback(
-    async (ids: string[], confirmed: boolean) => {
+  const executeRemoveMember = useCallback(
+    async (memberId: string, confirmed: boolean) => {
       const snapshot = members;
       setLoading(true);
       try {
-        for (const memberId of ids) {
-          const result = await removeMember(conversationId, memberId, { confirmed });
-          if (!result.ok) {
-            await syncFromServerOrRollback(snapshot);
-            message.error(result.error.message);
-            return;
-          }
+        const result = await removeMember(conversationId, memberId, { confirmed });
+        if (!result.ok) {
+          await syncFromServerOrRollback(snapshot);
+          message.error(result.error.message);
+          return;
         }
 
         await reloadMembers();
-        setSelectedIds([]);
-        message.success('已移出选中 Agent');
+        setMemberDetailId(undefined);
+        setRoleEditing(false);
+        setRoleDraft('');
+        setRemoveConfirming(false);
+        message.success('已移除成员');
       } catch (e) {
         await syncFromServerOrRollback(snapshot);
         message.error(e instanceof Error ? e.message : '移出失败，界面已与服务端对齐');
@@ -320,32 +400,30 @@ const ThreePointComponentWrapper: React.FC<ThreePointComponentWrapperProps> = (p
     [conversationId, members, reloadMembers, syncFromServerOrRollback],
   );
 
-  const onRemoveSelected = useCallback(() => {
-    if (selectedIds.length === 0) {
-      message.warning('请先选择要移出的 Agent');
+  const onStartRemoveMember = useCallback(() => {
+    if (!memberDetail) {
+      message.warning('请先打开 Agent 资料');
       return;
     }
+    setRoleEditing(false);
+    setRemoveConfirming(true);
+  }, [memberDetail]);
 
-    const inUseMembers = members.filter((m) => selectedIds.includes(m.id) && m.inUse);
-    if (inUseMembers.length > 0) {
-      const names = inUseMembers.map((m) => m.name).join('、');
-      Modal.confirm({
-        title: '确认移出正在使用的 Agent？',
-        content: `「${names}」正在参与当前协作。移出后可能中断相关任务，是否继续？`,
-        okText: '确认移出',
-        cancelText: '取消',
-        okButtonProps: { danger: true },
-        onOk: () => executeRemove(selectedIds, true),
-      });
+  const onCancelRemoveMember = useCallback(() => {
+    setRemoveConfirming(false);
+  }, []);
+
+  const onConfirmRemoveMember = useCallback(() => {
+    if (!memberDetail) {
+      message.warning('请先打开 Agent 资料');
       return;
     }
-
-    void executeRemove(selectedIds, false);
-  }, [executeRemove, members, selectedIds]);
+    void executeRemoveMember(memberDetail.id, true);
+  }, [executeRemoveMember, memberDetail]);
 
   const onSaveRole = useCallback(async () => {
-    if (!singleSelectedMember) {
-      message.warning('请先只选择一个 Agent 再修改角色');
+    if (!memberDetail) {
+      message.warning('请先打开 Agent 资料再修改角色');
       return;
     }
     if (!roleDraft) {
@@ -356,15 +434,16 @@ const ThreePointComponentWrapper: React.FC<ThreePointComponentWrapperProps> = (p
     const snapshot = members;
     setLoading(true);
     try {
-      const result = await updateMemberRole(conversationId, singleSelectedMember.id, roleDraft);
+      const result = await updateMemberRole(conversationId, memberDetail.id, roleDraft);
       if (!result.ok) {
         await syncFromServerOrRollback(snapshot);
         message.error(result.error.message);
-        setRoleDraft(singleSelectedMember.projectRole);
+        setRoleDraft(memberDetail.projectRole);
         return;
       }
 
       await reloadMembers();
+      setRoleEditing(false);
       message.success('项目角色已更新');
     } catch (e) {
       await syncFromServerOrRollback(snapshot);
@@ -372,13 +451,199 @@ const ThreePointComponentWrapper: React.FC<ThreePointComponentWrapperProps> = (p
     } finally {
       setLoading(false);
     }
-  }, [conversationId, members, reloadMembers, roleDraft, singleSelectedMember, syncFromServerOrRollback]);
+  }, [conversationId, memberDetail, members, reloadMembers, roleDraft, syncFromServerOrRollback]);
 
-  const onToggleServerSnapshot = useCallback(() => {
-    setServerSnapshotVisible((v) => !v);
+  const filesToArtifacts = useCallback((files: DialogueFile[]): ShareArtifact[] => {
+    return files.map((file) => ({
+      id: file.id,
+      name: file.fileName || '未命名文件',
+      kind: guessArtifactKind(file.fileType || file.fileName || ''),
+    }));
   }, []);
 
-  const serverSnapshotJson = useMemo(() => JSON.stringify(members, null, 2), [members]);
+  const reloadPublishedAssets = useCallback(async () => {
+    const result = await listMarketplaceAssets({ keyword: '' });
+    if (!result.ok) {
+      message.error(result.error.message);
+      return;
+    }
+    const mine = conversationId
+      ? result.data.filter((item) => item.conversationId === conversationId)
+      : result.data;
+    setPublishedAssets(mine);
+  }, [conversationId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) {
+        void reloadPublishedAssets();
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [reloadPublishedAssets]);
+
+  const onOpenSharePanel = useCallback(() => {
+    setAddPanelOpen(false);
+    setMemberDetailId(undefined);
+    setShareHistoryOpen(false);
+    setPublishSuccessAssets([]);
+    setPublishSuccessPath(undefined);
+
+    const liveMessages =
+      messageList ??
+      (typeof window !== 'undefined'
+        ? (window as Window & { CHAT?: { messageList?: unknown } }).CHAT?.messageList
+        : undefined);
+    const preview = buildSharePreview(
+      liveMessages,
+      filesToArtifacts(dialogueFileList || []),
+      conversationId,
+    );
+    const schemas = resolveSchemaCandidates(
+      listLiveSchemaCandidates(conversationId),
+      conversationId,
+    );
+    setShareCandidateMessages(preview.messages);
+    setShareCandidateArtifacts(preview.artifacts);
+    setShareCandidateSchemas(schemas);
+    setShareSelectedMessageIds(preview.messages.map((m) => m.id));
+    setShareSelectedArtifactIds(preview.artifacts.map((a) => a.id));
+    setShareSelectedSchemaIds(schemas.map((s) => s.id));
+    setShareVisibility('org');
+    setShareTitle((prev) => prev || `会话成果 ${conversationId?.slice(-6) || ''}`.trim());
+    setSharePanelOpen(true);
+  }, [conversationId, dialogueFileList, filesToArtifacts, messageList]);
+
+  const onCloseSharePanel = useCallback(() => {
+    setSharePanelOpen(false);
+    setPublishSuccessAssets([]);
+    setPublishSuccessPath(undefined);
+  }, []);
+
+  const onOpenShareHistory = useCallback(async () => {
+    setAddPanelOpen(false);
+    setMemberDetailId(undefined);
+    setSharePanelOpen(false);
+    setShareHistoryOpen(true);
+    setLoading(true);
+    try {
+      await reloadPublishedAssets();
+    } finally {
+      setLoading(false);
+    }
+  }, [reloadPublishedAssets]);
+
+  const onCloseShareHistory = useCallback(() => {
+    setShareHistoryOpen(false);
+  }, []);
+
+  const onToggleShareMessage = useCallback((messageId: string) => {
+    setShareSelectedMessageIds((prev) =>
+      prev.includes(messageId) ? prev.filter((id) => id !== messageId) : [...prev, messageId],
+    );
+  }, []);
+
+  const onToggleShareArtifact = useCallback((artifactId: string) => {
+    setShareSelectedArtifactIds((prev) =>
+      prev.includes(artifactId) ? prev.filter((id) => id !== artifactId) : [...prev, artifactId],
+    );
+  }, []);
+
+  const onToggleShareSchema = useCallback((schemaId: string) => {
+    setShareSelectedSchemaIds((prev) =>
+      prev.includes(schemaId) ? prev.filter((id) => id !== schemaId) : [...prev, schemaId],
+    );
+  }, []);
+
+  const onToggleShareAllMessages = useCallback(() => {
+    setShareSelectedMessageIds((prev) =>
+      prev.length === shareCandidateMessages.length
+        ? []
+        : shareCandidateMessages.map((m) => m.id),
+    );
+  }, [shareCandidateMessages]);
+
+  const onToggleShareAllArtifacts = useCallback(() => {
+    setShareSelectedArtifactIds((prev) =>
+      prev.length === shareCandidateArtifacts.length
+        ? []
+        : shareCandidateArtifacts.map((a) => a.id),
+    );
+  }, [shareCandidateArtifacts]);
+
+  const onToggleShareAllSchemas = useCallback(() => {
+    setShareSelectedSchemaIds((prev) =>
+      prev.length === shareCandidateSchemas.length
+        ? []
+        : shareCandidateSchemas.map((s) => s.id),
+    );
+  }, [shareCandidateSchemas]);
+
+  const onConfirmShare = useCallback(async () => {
+    if (!conversationId) {
+      message.error('缺少会话 ID，无法沉淀成果');
+      return;
+    }
+
+    const selectedMessages = shareCandidateMessages.filter((m) =>
+      shareSelectedMessageIds.includes(m.id),
+    );
+    const selectedArtifacts = shareCandidateArtifacts.filter((a) =>
+      shareSelectedArtifactIds.includes(a.id),
+    );
+    const selectedSchemas = shareCandidateSchemas.filter((s) =>
+      shareSelectedSchemaIds.includes(s.id),
+    );
+
+    setLoading(true);
+    try {
+      const result = await publishSessionAssets({
+        conversationId,
+        titlePrefix: shareTitle,
+        visibility: shareVisibility,
+        ownerId: loggedinUser?.id,
+        messages: selectedMessages,
+        reports: selectedArtifacts.map((a) => ({
+          id: a.id,
+          name: a.name,
+          fileKind: a.kind,
+        })),
+        schemas: selectedSchemas,
+      });
+
+      if (!result.ok) {
+        message.error(result.error.message);
+        return;
+      }
+
+      setPublishSuccessAssets(result.data.assets);
+      const first = result.data.assets[0];
+      setPublishSuccessPath(
+        first ? buildMarketplacePath(first.id) : result.data.conversationSharePath,
+      );
+      await reloadPublishedAssets();
+      message.success(`已沉淀 ${result.data.assets.length} 项成果到商城`);
+    } catch (e) {
+      message.error(e instanceof Error ? e.message : '沉淀失败');
+    } finally {
+      setLoading(false);
+    }
+  }, [
+    conversationId,
+    loggedinUser,
+    reloadPublishedAssets,
+    shareCandidateArtifacts,
+    shareCandidateMessages,
+    shareCandidateSchemas,
+    shareSelectedArtifactIds,
+    shareSelectedMessageIds,
+    shareSelectedSchemaIds,
+    shareTitle,
+    shareVisibility,
+  ]);
 
   return (
     <ThreePointComponentComponent
@@ -387,39 +652,91 @@ const ThreePointComponentWrapper: React.FC<ThreePointComponentWrapperProps> = (p
       dialogueFileList={dialogueFileList}
       dialogueDataSchemaList={dialogueDataSchemaList}
       previewUrlOfSelectedSchema={previewUrlOfSelectedSchema}
+      onOpenSchemaEditor={props.onOpenSchemaEditor}
       actions={actions}
       displayedMembers={displayedMembers}
       memberFilterQuery={memberFilterQuery}
       memberMatched={memberMatched}
       memberTotal={memberTotal}
-      selectedIds={selectedIds}
       loading={loading}
-      addModalOpen={addModalOpen}
+      addPanelOpen={addPanelOpen}
       candidates={candidates}
       candidateQuery={candidateQuery}
       candidateSelectedIds={candidateSelectedIds}
       candidateMatched={candidateMatched}
       candidateTotal={candidateTotal}
       candidatePoolExhausted={candidatePoolExhausted}
-      serverSnapshotVisible={serverSnapshotVisible}
-      serverSnapshotJson={serverSnapshotJson}
-      roleEditorVisible={Boolean(singleSelectedMember)}
-      roleEditorMemberName={singleSelectedMember?.name ?? ''}
+      memberDetail={memberDetail}
+      roleEditing={roleEditing}
       roleDraft={roleDraft}
+      removeConfirming={removeConfirming}
       projectRoleOptions={projectRoleOptions}
+      sharePanelOpen={sharePanelOpen}
+      shareHistoryOpen={shareHistoryOpen}
+      shareTitle={shareTitle}
+      shareVisibility={shareVisibility}
+      shareCandidateMessages={shareCandidateMessages}
+      shareCandidateArtifacts={shareCandidateArtifacts}
+      shareCandidateSchemas={shareCandidateSchemas}
+      shareSelectedMessageIds={shareSelectedMessageIds}
+      shareSelectedArtifactIds={shareSelectedArtifactIds}
+      shareSelectedSchemaIds={shareSelectedSchemaIds}
+      publishSuccessAssets={publishSuccessAssets}
+      publishSuccessPath={publishSuccessPath}
+      publishedAssets={publishedAssets}
       onMemberFilterChange={onMemberFilterChange}
-      onToggleMemberSelect={onToggleMemberSelect}
-      onOpenAddModal={onOpenAddModal}
-      onCloseAddModal={onCloseAddModal}
+      onOpenMemberDetail={onOpenMemberDetail}
+      onCloseMemberDetail={onCloseMemberDetail}
+      onOpenAddPanel={onOpenAddPanel}
+      onCloseAddPanel={onCloseAddPanel}
       onCandidateQueryChange={onCandidateQueryChange}
       onToggleCandidateSelect={onToggleCandidateSelect}
       onConfirmAdd={onConfirmAdd}
-      onRemoveSelected={onRemoveSelected}
-      onToggleServerSnapshot={onToggleServerSnapshot}
+      onStartRemoveMember={onStartRemoveMember}
+      onCancelRemoveMember={onCancelRemoveMember}
+      onConfirmRemoveMember={onConfirmRemoveMember}
+      onStartEditRole={onStartEditRole}
       onRoleDraftChange={setRoleDraft}
       onSaveRole={onSaveRole}
+      onOpenSharePanel={onOpenSharePanel}
+      onCloseSharePanel={onCloseSharePanel}
+      onOpenShareHistory={onOpenShareHistory}
+      onCloseShareHistory={onCloseShareHistory}
+      onShareTitleChange={setShareTitle}
+      onShareVisibilityChange={setShareVisibility}
+      onToggleShareMessage={onToggleShareMessage}
+      onToggleShareArtifact={onToggleShareArtifact}
+      onToggleShareSchema={onToggleShareSchema}
+      onToggleShareAllMessages={onToggleShareAllMessages}
+      onToggleShareAllArtifacts={onToggleShareAllArtifacts}
+      onToggleShareAllSchemas={onToggleShareAllSchemas}
+      onConfirmShare={onConfirmShare}
     />
   );
 };
+
+function guessArtifactKind(raw: string): string {
+  const lower = raw.toLowerCase();
+  if (lower.includes('png') || lower.includes('jpg') || lower.includes('image')) {
+    return 'image';
+  }
+  if (
+    lower.includes('csv') ||
+    lower.includes('xlsx') ||
+    lower.includes('xls') ||
+    lower.includes('table')
+  ) {
+    return 'table';
+  }
+  if (
+    lower.includes('md') ||
+    lower.includes('pdf') ||
+    lower.includes('doc') ||
+    lower.includes('report')
+  ) {
+    return 'report';
+  }
+  return 'file';
+}
 
 export default ThreePointComponentWrapper;

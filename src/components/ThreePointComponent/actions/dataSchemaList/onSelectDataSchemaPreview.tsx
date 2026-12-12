@@ -19,7 +19,7 @@ export const onSelectDataSchemaPreview = (
   flowOnSelectDataSchemaPreview({ setter: undefined, dispatch, dialogueDataSchemaId: entity.dialogueDataSchema.id }).then((result) => {
     // console.log(result);
   }).catch((err) => {
-    console.error(err);
+    console.warn(err);
   });
   /*
    * end
